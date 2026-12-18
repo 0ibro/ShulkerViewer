@@ -11,6 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -27,7 +28,7 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
-      - name: Find or extract the Gradle project
+      - name: Find or extract Badr Client source
         id: project
         shell: bash
         run: |
@@ -35,67 +36,61 @@ jobs:
           ROOT="$GITHUB_WORKSPACE"
           PROJECT_DIR=""
 
-          # Prefer a Gradle project already extracted at the repository root.
-          if [ -f "$ROOT/settings.gradle" ] || [ -f "$ROOT/settings.gradle.kts" ] || \
-             [ -f "$ROOT/build.gradle" ] || [ -f "$ROOT/build.gradle.kts" ]; then
+          # A normal checkout with source files already extracted.
+          if [[ -f "$ROOT/build.gradle" || -f "$ROOT/build.gradle.kts" ]]; then
             PROJECT_DIR="$ROOT"
-          fi
-
-          # Otherwise, look for an extracted project in a subdirectory.
-          if [ -z "$PROJECT_DIR" ]; then
-            PROJECT_FILE="$(find "$ROOT" -type f \
+          else
+            SETTINGS_FILE="$(find "$ROOT" -type f \
               \( -name settings.gradle -o -name settings.gradle.kts -o -name settings.gradle.dcl \) \
-              -not -path '*/.git/*' -not -path '*/.gradle/*' -not -path '*/build/*' \
-              -not -path '*/.build-source/*' -print -quit || true)"
-            if [ -n "$PROJECT_FILE" ]; then
-              PROJECT_DIR="$(dirname "$PROJECT_FILE")"
+              -not -path '*/.git/*' -not -path '*/.gradle/*' \
+              -not -path '*/build/*' -not -path '*/.build-source/*' \
+              -print -quit || true)"
+            if [[ -n "$SETTINGS_FILE" ]]; then
+              PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
             fi
           fi
 
-          # If only the source ZIP was committed, extract it and locate settings.gradle.
-          if [ -z "$PROJECT_DIR" ]; then
+          # If the repository contains only a source ZIP, extract it first.
+          if [[ -z "$PROJECT_DIR" ]]; then
             mkdir -p "$ROOT/.build-source"
-            mapfile -d '' ARCHIVES < <(find "$ROOT" -maxdepth 5 -type f -iname '*.zip' \
+            mapfile -d '' ARCHIVES < <(find "$ROOT" -maxdepth 6 -type f -iname '*.zip' \
               -not -path '*/.git/*' -not -path '*/.build-source/*' -print0)
-
-            if [ "${#ARCHIVES[@]}" -eq 0 ]; then
-              echo 'ERROR: No Gradle project or source ZIP was found in the repository.' >&2
+            if [[ "${#ARCHIVES[@]}" -eq 0 ]]; then
+              echo 'ERROR: No Gradle project or source ZIP was found.' >&2
               exit 1
             fi
-
             for archive in "${ARCHIVES[@]}"; do
-              echo "Extracting source archive: $archive"
+              echo "Extracting: $archive"
               unzip -oq "$archive" -d "$ROOT/.build-source"
             done
 
-            PROJECT_FILE="$(find "$ROOT/.build-source" -type f \
+            SETTINGS_FILE="$(find "$ROOT/.build-source" -type f \
               \( -name settings.gradle -o -name settings.gradle.kts -o -name settings.gradle.dcl \) \
               -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit || true)"
-
-            if [ -n "$PROJECT_FILE" ]; then
-              PROJECT_DIR="$(dirname "$PROJECT_FILE")"
+            if [[ -n "$SETTINGS_FILE" ]]; then
+              PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
             else
               BUILD_FILE="$(find "$ROOT/.build-source" -type f \
                 \( -name build.gradle -o -name build.gradle.kts -o -name build.gradle.dcl \) \
                 -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit || true)"
-              if [ -n "$BUILD_FILE" ]; then
+              if [[ -n "$BUILD_FILE" ]]; then
                 PROJECT_DIR="$(dirname "$BUILD_FILE")"
               fi
             fi
           fi
 
-          if [ -z "$PROJECT_DIR" ] || [ ! -d "$PROJECT_DIR" ]; then
-            echo 'ERROR: Could not determine the Gradle project directory.' >&2
-            find "$ROOT" -maxdepth 5 \( -name settings.gradle -o -name build.gradle \) -print >&2 || true
+          if [[ -z "$PROJECT_DIR" || ! -f "$PROJECT_DIR/build.gradle" && ! -f "$PROJECT_DIR/build.gradle.kts" ]]; then
+            echo 'ERROR: Gradle project was located, but build.gradle is missing.' >&2
+            find "$ROOT" -maxdepth 6 \( -name settings.gradle -o -name build.gradle \) -print >&2 || true
             exit 1
           fi
 
           PROJECT_DIR="$(realpath "$PROJECT_DIR")"
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Using Gradle project: $PROJECT_DIR"
+          echo "Using project: $PROJECT_DIR"
           ls -la "$PROJECT_DIR"
 
-      - name: Build Badr Client bridge
+      - name: Build Badr Client
         shell: bash
         env:
           PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
@@ -103,7 +98,7 @@ jobs:
           set -euo pipefail
           gradle --no-daemon -p "$PROJECT_DIR" clean build
 
-      - name: Collect installable JAR only
+      - name: Collect installable JAR (exclude dev and sources)
         shell: bash
         env:
           PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
@@ -112,34 +107,34 @@ jobs:
           DEST="$GITHUB_WORKSPACE/artifacts"
           mkdir -p "$DEST"
 
-          mapfile -d '' JARS < <(find "$PROJECT_DIR" -type f -name '*.jar' \
-            -path '*/build/*' \
-            ! -name '*-dev.jar' \
-            ! -name '*-sources.jar' \
-            ! -name '*-javadoc.jar' \
-            -not -path '*/.gradle/*' -print0)
-
-          if [ "${#JARS[@]}" -eq 0 ]; then
-            echo 'ERROR: Gradle did not produce an installable JAR.' >&2
-            echo 'JAR files found:' >&2
-            find "$PROJECT_DIR" -type f -name '*.jar' -print >&2 || true
-            echo 'Build output directories:' >&2
+          LIBS_DIR="$PROJECT_DIR/build/libs"
+          if [[ ! -d "$LIBS_DIR" ]]; then
+            echo "ERROR: Build output folder not found: $LIBS_DIR" >&2
             find "$PROJECT_DIR" -type d -name build -print >&2 || true
             exit 1
           fi
 
+          mapfile -d '' JARS < <(find "$LIBS_DIR" -maxdepth 1 -type f -name '*.jar' \
+            ! -name '*-dev.jar' \
+            ! -name '*-sources.jar' \
+            ! -name '*-javadoc.jar' -print0)
+
+          if [[ "${#JARS[@]}" -eq 0 ]]; then
+            echo 'ERROR: No installable JAR found. JARs in build/libs:' >&2
+            find "$LIBS_DIR" -maxdepth 1 -type f -name '*.jar' -print >&2 || true
+            exit 1
+          fi
+
           for jar in "${JARS[@]}"; do
-            echo "Collecting installable JAR: $jar"
+            echo "Artifact: $jar"
             cp -f "$jar" "$DEST/"
           done
-
-          echo '--- Installable JARs ready for upload ---'
           ls -lah "$DEST"
 
-      - name: Upload installable JAR
+      - name: Upload Badr Client JAR
         uses: actions/upload-artifact@v4
         with:
-          name: BadrClient-1.0.9-Minecraft-1.21.11
+          name: BadrClient-1.1.0-Minecraft-1.21.11
           path: artifacts/*.jar
           if-no-files-found: error
           compression-level: 6
