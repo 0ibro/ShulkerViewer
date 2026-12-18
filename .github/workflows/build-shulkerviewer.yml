@@ -1,23 +1,15 @@
-
-name: Build Shulker Viewer
+name: Build Shulker Viewer 1.0.1 Disconnect Fix (Minecraft 1.21.11)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - '.github/workflows/build-shulkerviewer.yml'
-      - 'ShulkerViewer-1.0.0-Minecraft-1.21.11-source.zip'
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build Minecraft Mod
+    name: Build patched Shulker Viewer
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,58 +20,113 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Gradle
+      - name: Set up Gradle 9.2.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.2.1'
 
-      - name: Check source archive
+      - name: Check input archives
+        shell: bash
         run: |
-          if [ ! -f "ShulkerViewer-1.0.0-Minecraft-1.21.11-source.zip" ]; then
-            echo "ERROR: Source ZIP not found!"
+          set -euo pipefail
+          SOURCE_ZIP="ShulkerViewer-1.0.0-Minecraft-1.21.11-source.zip"
+          PATCH_ZIP="ShulkerViewer-1.0.0-disconnect-patch.zip"
+
+          for archive in "$SOURCE_ZIP" "$PATCH_ZIP"; do
+            if [[ ! -f "$archive" ]]; then
+              echo "ERROR: Required archive not found: $archive"
+              echo "Repository root contents:"
+              ls -la
+              exit 1
+            fi
+            unzip -t "$archive"
+          done
+
+      - name: Extract source and patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p source patch
+          unzip -q "ShulkerViewer-1.0.0-Minecraft-1.21.11-source.zip" -d source
+          unzip -q "ShulkerViewer-1.0.0-disconnect-patch.zip" -d patch
+
+      - name: Apply disconnect patch
+        id: patch
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PROJECT_DIR="$(find source -type f \( -name build.gradle -o -name build.gradle.kts \) \
+            -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit | xargs -r dirname)"
+          if [[ -z "$PROJECT_DIR" ]]; then
+            echo "ERROR: Gradle build file was not found in the extracted source ZIP."
+            find source -maxdepth 5 -type f | sort | head -100
             exit 1
           fi
-          unzip -t ShulkerViewer-1.0.0-Minecraft-1.21.11-source.zip
 
-      - name: Extract source archive
-        run: |
-          mkdir -p source
-          unzip -q ShulkerViewer-1.0.0-Minecraft-1.21.11-source.zip -d source
-
-      - name: Check Gradle project
-        run: |
-          echo "Checking extracted project..."
-          find source -maxdepth 3 -type f | head -100
-          if ! find source -name "settings.gradle" -o -name "settings.gradle.kts" | grep -q .; then
-            echo "ERROR: Gradle settings file not found!"
-            exit 1
-          fi
-          if ! find source -name "build.gradle" -o -name "build.gradle.kts" | grep -q .; then
-            echo "ERROR: Gradle build file not found!"
+          PATCH_FILE="patch/sv-patch/src/main/java/com/nightclient/mixin/DisconnectScreenGuardMixin.java"
+          if [[ ! -f "$PATCH_FILE" ]]; then
+            echo "ERROR: DisconnectScreenGuardMixin.java is missing from the patch ZIP."
+            find patch -maxdepth 6 -type f | sort
             exit 1
           fi
 
-      - name: Build Shulker Viewer
-        run: |
-          PROJECT_DIR=$(dirname "$(find source -name settings.gradle -o -name settings.gradle.kts | head -1)")
-          echo "Project directory: $PROJECT_DIR"
-          cd "$PROJECT_DIR"
-          gradle clean build --no-daemon --stacktrace
+          mkdir -p "$PROJECT_DIR/src/main/java/com/nightclient/mixin"
+          cp "$PATCH_FILE" "$PROJECT_DIR/src/main/java/com/nightclient/mixin/DisconnectScreenGuardMixin.java"
 
-      - name: Find generated JAR
-        id: find_jar
-        run: |
-          JAR=$(find source -type f -path "*/build/libs/*.jar" ! -name "*-sources.jar" | head -1)
-          if [ -z "$JAR" ]; then
-            echo "ERROR: JAR was not generated!"
+          MIXIN_CONFIG="$(find "$PROJECT_DIR/src/main/resources" -type f -name 'nightclient.mixins.json' -print -quit)"
+          if [[ -z "$MIXIN_CONFIG" ]]; then
+            echo "ERROR: nightclient.mixins.json was not found in src/main/resources."
+            find "$PROJECT_DIR/src/main/resources" -maxdepth 3 -type f | sort || true
             exit 1
           fi
-          echo "Found JAR: $JAR"
+
+          python3 - "$MIXIN_CONFIG" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          data = json.loads(path.read_text(encoding="utf-8"))
+          clients = data.setdefault("client", [])
+          mixin_name = "DisconnectScreenGuardMixin"
+          if mixin_name not in clients:
+              clients.append(mixin_name)
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(f"Registered {mixin_name} in {path}")
+          PY
+
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Build mod
+        run: gradle clean build --no-daemon --stacktrace
+        working-directory: ${{ steps.patch.outputs.project_dir }}
+
+      - name: Find installable JAR and package patched source
+        id: outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_DIR="${{ steps.patch.outputs.project_dir }}"
+          JAR="$(find "$PROJECT_DIR/build/libs" -maxdepth 1 -type f -name '*.jar' \
+            ! -name '*-sources.jar' ! -name '*-dev.jar' -print -quit)"
+          if [[ -z "$JAR" ]]; then
+            echo "ERROR: No installable JAR was generated."
+            find "$PROJECT_DIR/build/libs" -maxdepth 1 -type f -print 2>/dev/null || true
+            exit 1
+          fi
+
+          (cd "$PROJECT_DIR" && zip -qr "$GITHUB_WORKSPACE/ShulkerViewer-1.0.1-Minecraft-1.21.11-source-patched.zip" . \
+            -x './.gradle/*' './build/*' './.git/*')
+
           echo "jar_path=$JAR" >> "$GITHUB_OUTPUT"
+          echo "source_zip_path=ShulkerViewer-1.0.1-Minecraft-1.21.11-source-patched.zip" >> "$GITHUB_OUTPUT"
 
-      - name: Upload Shulker Viewer JAR
+      - name: Upload JAR and patched source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: ShulkerViewer-Minecraft-1.21.11
-          path: ${{ steps.find_jar.outputs.jar_path }}
+          name: ShulkerViewer-1.0.1-Minecraft-1.21.11-Disconnect-Fix
+          path: |
+            ${{ steps.outputs.outputs.jar_path }}
+            ${{ steps.outputs.outputs.source_zip_path }}
           if-no-files-found: error
