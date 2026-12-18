@@ -25,12 +25,42 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
+      - name: Locate or extract Gradle project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PROJECT_DIR="$(find . -type f -name build.gradle \
+            -not -path '*/.gradle/*' -printf '%h\\n' | head -n 1 || true)"
+
+          if [ -z "$PROJECT_DIR" ]; then
+            SOURCE_ZIP="$(find . -maxdepth 4 -type f -iname '*source*.zip' | head -n 1 || true)"
+
+            if [ -n "$SOURCE_ZIP" ]; then
+              mkdir -p .build-source
+              unzip -q "$SOURCE_ZIP" -d .build-source
+              PROJECT_DIR="$(find .build-source -type f -name build.gradle \
+                -not -path '*/.gradle/*' -printf '%h\\n' | head -n 1 || true)"
+            fi
+          fi
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "::error::Could not find build.gradle. Put the extracted source files in the repository or add the source ZIP."
+            echo "Repository files:"
+            find . -maxdepth 3 -type f | sort | head -n 200
+            exit 1
+          fi
+
+          echo "Gradle project directory: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
       - name: Build Shulker Viewer
-        run: gradle --no-daemon build
+        run: gradle -p "$PROJECT_DIR" --no-daemon clean build
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: ShulkerViewer-1.0.8-Minecraft-1.21.11
-          path: build/libs/*.jar
+          path: |
+            **/build/libs/*.jar
           if-no-files-found: error
