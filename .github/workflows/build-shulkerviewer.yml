@@ -1,4 +1,4 @@
-name: Build Shulker Viewer 1.0.5 (Minecraft 1.21.11)
+name: Build Shulker Viewer 1.0.7 (Minecraft 1.21.11)
 
 on:
   workflow_dispatch:
@@ -25,7 +25,7 @@ jobs:
       - name: Extract and verify source
         run: |
           set -euo pipefail
-          archive="ShulkerViewer-1.0.5-Minecraft-1.21.11-source.zip"
+          archive="ShulkerViewer-1.0.7-Minecraft-1.21.11-source.zip"
           test -f "$archive"
           unzip -t "$archive"
           mkdir -p shulkerviewer
@@ -33,11 +33,21 @@ jobs:
           test -f shulkerviewer/build.gradle
           test -f shulkerviewer/src/main/resources/fabric.mod.json
           test -f shulkerviewer/src/main/java/com/nightclient/PresetManager.java
-          test -f shulkerviewer/src/main/java/com/nightclient/mixin/DisconnectScreenGuardMixin.java
+          test -f shulkerviewer/src/main/java/com/nightclient/PerformanceManager.java
+          test -f shulkerviewer/src/main/java/com/nightclient/mixin/NightVisionMixin.java
+          test -f shulkerviewer/src/main/java/com/nightclient/mixin/SkyRenderingMixin.java
+          test -f shulkerviewer/src/main/java/com/nightclient/mixin/WorldRendererOptimizationMixin.java
+          test -f shulkerviewer/src/main/java/com/nightclient/mixin/AnimatedTexturesMixin.java
+          test -f shulkerviewer/src/main/java/com/nightclient/NightHud.java
+          test -f shulkerviewer/src/main/java/com/nightclient/NightHudEditorScreen.java
           test -f shulkerviewer/src/main/resources/assets/nightclient/textures/gui/badr_client_icon.png
-          grep -q '"name": "Shulker Viewer"' shulkerviewer/src/main/resources/fabric.mod.json
-          grep -q 'Badr Client' shulkerviewer/src/main/java/com/nightclient/NightClientScreen.java
-          grep -q 'public static boolean save(String name)' shulkerviewer/src/main/java/com/nightclient/PresetManager.java
+          grep -q 'mod_version=1.0.7' shulkerviewer/gradle.properties
+          grep -q 'Example: Preset 1' shulkerviewer/src/main/java/com/nightclient/NightClientScreen.java
+          grep -q 'getBrightness(FI)F' shulkerviewer/src/main/java/com/nightclient/mixin/NightVisionMixin.java
+          grep -q 'renderCelestialBodies' shulkerviewer/src/main/java/com/nightclient/mixin/SkyRenderingMixin.java
+          ! grep -R -q 'ClientWorldSkyMixin' shulkerviewer/src/main
+          ! grep -R -q 'key.category.shulkerviewer.general' shulkerviewer/src/main/resources/assets
+          ! grep -R -q 'key.shulkerviewer.inventory_hud\|key.shulkerviewer.shulker_preview' shulkerviewer/src/main/java
 
       - name: Build mod
         working-directory: shulkerviewer
@@ -46,7 +56,7 @@ jobs:
       - name: Upload installable JAR
         uses: actions/upload-artifact@v4
         with:
-          name: ShulkerViewer-1.0.5-Minecraft-1.21.11
+          name: ShulkerViewer-1.0.7-Minecraft-1.21.11
           path: |
             shulkerviewer/build/libs/*.jar
             !shulkerviewer/build/libs/*-sources.jar
