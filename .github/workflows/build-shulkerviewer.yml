@@ -134,7 +134,7 @@ jobs:
       - name: Upload Badr Client JAR
         uses: actions/upload-artifact@v4
         with:
-          name: BadrClient-1.1.0-Minecraft-1.21.11
+          name: BadrClient-1.1.1-Minecraft-1.21.11
           path: artifacts/*.jar
           if-no-files-found: error
           compression-level: 6
