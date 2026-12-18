@@ -2,6 +2,8 @@ name: Build Shulker Viewer
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ main, master ]
 
 permissions:
   contents: read
@@ -9,7 +11,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,47 +21,64 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Gradle 9.2.1
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.2.1'
 
       - name: Locate or extract Gradle project
+        id: project
         shell: bash
         run: |
           set -euo pipefail
 
-          PROJECT_DIR="$(find . -type f -name build.gradle \
-            -not -path '*/.gradle/*' -printf '%h\\n' | head -n 1 || true)"
+          # First look for a Gradle project already checked into the repository.
+          PROJECT_FILE="$(find . -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts -o -name settings.gradle.dcl \) \
+            -not -path './.git/*' -not -path './.gradle/*' \
+            -print -quit)"
 
-          if [ -z "$PROJECT_DIR" ]; then
-            SOURCE_ZIP="$(find . -maxdepth 4 -type f -iname '*source*.zip' | head -n 1 || true)"
+          # If the repository contains only the source ZIP, extract it and search again.
+          if [ -z "$PROJECT_FILE" ]; then
+            mkdir -p .build-source
+            while IFS= read -r -d '' archive; do
+              unzip -oq "$archive" -d .build-source
+            done < <(find . -maxdepth 4 -type f -iname '*.zip' \
+                    -not -path './.git/*' -not -path './.build-source/*' -print0)
 
-            if [ -n "$SOURCE_ZIP" ]; then
-              mkdir -p .build-source
-              unzip -q "$SOURCE_ZIP" -d .build-source
-              PROJECT_DIR="$(find .build-source -type f -name build.gradle \
-                -not -path '*/.gradle/*' -printf '%h\\n' | head -n 1 || true)"
+            PROJECT_FILE="$(find .build-source -type f \
+              \( -name settings.gradle -o -name settings.gradle.kts -o -name settings.gradle.dcl \) \
+              -print -quit)"
+          fi
+
+          if [ -n "$PROJECT_FILE" ]; then
+            PROJECT_DIR="$(dirname "$PROJECT_FILE")"
+          else
+            # Some projects omit settings.gradle; accept a root build.gradle too.
+            BUILD_FILE="$(find . -type f \
+              \( -name build.gradle -o -name build.gradle.kts -o -name build.gradle.dcl \) \
+              -not -path './.git/*' -not -path './.gradle/*' \
+              -print -quit)"
+            if [ -z "$BUILD_FILE" ]; then
+              echo 'ERROR: No Gradle project found. Put the extracted source files or source ZIP in the repository.' >&2
+              exit 1
             fi
+            PROJECT_DIR="$(dirname "$BUILD_FILE")"
           fi
 
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "::error::Could not find build.gradle. Put the extracted source files in the repository or add the source ZIP."
-            echo "Repository files:"
-            find . -maxdepth 3 -type f | sort | head -n 200
-            exit 1
-          fi
-
+          PROJECT_DIR="$(realpath "$PROJECT_DIR")"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "Gradle project directory: $PROJECT_DIR"
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Build Shulker Viewer
-        run: gradle -p "$PROJECT_DIR" --no-daemon clean build
+      - name: Build
+        shell: bash
+        run: gradle -p "${{ steps.project.outputs.project_dir }}" --no-daemon clean build
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: ShulkerViewer-1.0.8-Minecraft-1.21.11
+          name: ShulkerViewer-build
           path: |
             **/build/libs/*.jar
+            !**/*-sources.jar
           if-no-files-found: error
