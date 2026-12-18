@@ -1,4 +1,4 @@
-name: Build Shulker Viewer 1.0.1 (Minecraft 1.21.11)
+name: Build Shulker Viewer 1.0.2 (Minecraft 1.21.11)
 
 on:
   workflow_dispatch:
@@ -25,16 +25,15 @@ jobs:
       - name: Extract and verify source
         run: |
           set -euo pipefail
-          archive="ShulkerViewer-1.0.1-Minecraft-1.21.11-source.zip"
+          archive="ShulkerViewer-1.0.2-Minecraft-1.21.11-source.zip"
           test -f "$archive"
           unzip -t "$archive"
           mkdir -p shulkerviewer
           unzip -q "$archive" -d shulkerviewer
           test -f shulkerviewer/build.gradle
           test -f shulkerviewer/src/main/resources/fabric.mod.json
-          test -f shulkerviewer/src/main/java/com/nightclient/mixin/DisconnectScreenGuardMixin.java
-          grep -q 'DisconnectScreenGuardMixin' shulkerviewer/src/main/resources/nightclient.mixins.json
-          grep -q 'assets/shulkerviewer/icon.png' shulkerviewer/src/main/resources/fabric.mod.json
+          grep -q '"version": "1.0.2"' shulkerviewer/src/main/resources/fabric.mod.json
+          grep -q 'isBridgeUiVisible' shulkerviewer/src/main/java/com/nightclient/ShulkerBridge.java
 
       - name: Build mod
         working-directory: shulkerviewer
@@ -43,7 +42,7 @@ jobs:
       - name: Upload installable JAR
         uses: actions/upload-artifact@v4
         with:
-          name: ShulkerViewer-1.0.1-Minecraft-1.21.11
+          name: ShulkerViewer-1.0.2-Minecraft-1.21.11
           path: |
             shulkerviewer/build/libs/*.jar
             !shulkerviewer/build/libs/*-sources.jar
