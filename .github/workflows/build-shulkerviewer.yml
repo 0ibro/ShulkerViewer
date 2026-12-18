@@ -1,9 +1,9 @@
 name: Build Shulker Viewer
 
 on:
-  workflow_dispatch:
+  workflow_dispatch:ф
   push:
-    branches: [ main, master ]
+    branches: [main, master]
 
 permissions:
   contents: read
@@ -11,6 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,7 +22,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Gradle
+      - name: Set up Gradle 9.2.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.2.1'
@@ -32,53 +33,104 @@ jobs:
         run: |
           set -euo pipefail
 
-          # First look for a Gradle project already checked into the repository.
+          PROJECT_FILE=""
+
+          # First, check whether the repository already contains the project.
           PROJECT_FILE="$(find . -type f \
             \( -name settings.gradle -o -name settings.gradle.kts -o -name settings.gradle.dcl \) \
             -not -path './.git/*' -not -path './.gradle/*' \
             -print -quit)"
 
-          # If the repository contains only the source ZIP, extract it and search again.
+          # If not, extract source ZIP files and look inside them.
           if [ -z "$PROJECT_FILE" ]; then
             mkdir -p .build-source
             while IFS= read -r -d '' archive; do
+              echo "Extracting: $archive"
               unzip -oq "$archive" -d .build-source
-            done < <(find . -maxdepth 4 -type f -iname '*.zip' \
+            done < <(find . -maxdepth 5 -type f -iname '*.zip' \
                     -not -path './.git/*' -not -path './.build-source/*' -print0)
 
             PROJECT_FILE="$(find .build-source -type f \
               \( -name settings.gradle -o -name settings.gradle.kts -o -name settings.gradle.dcl \) \
-              -print -quit)"
+              -not -path '*/.gradle/*' -print -quit)"
           fi
 
+          # Some Gradle projects do not have a settings file, so also accept build.gradle.
           if [ -n "$PROJECT_FILE" ]; then
             PROJECT_DIR="$(dirname "$PROJECT_FILE")"
           else
-            # Some projects omit settings.gradle; accept a root build.gradle too.
             BUILD_FILE="$(find . -type f \
               \( -name build.gradle -o -name build.gradle.kts -o -name build.gradle.dcl \) \
               -not -path './.git/*' -not -path './.gradle/*' \
               -print -quit)"
+
             if [ -z "$BUILD_FILE" ]; then
-              echo 'ERROR: No Gradle project found. Put the extracted source files or source ZIP in the repository.' >&2
+              echo 'ERROR: Gradle project not found. Put the extracted source files or the source ZIP in the repository.' >&2
               exit 1
             fi
             PROJECT_DIR="$(dirname "$BUILD_FILE")"
           fi
 
           PROJECT_DIR="$(realpath "$PROJECT_DIR")"
+          if [ ! -d "$PROJECT_DIR" ]; then
+            echo "ERROR: Project directory does not exist: $PROJECT_DIR" >&2
+            exit 1
+          fi
+
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Gradle project directory: $PROJECT_DIR"
+          echo "Using Gradle project: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
 
-      - name: Build
+      - name: Build project
         shell: bash
-        run: gradle -p "${{ steps.project.outputs.project_dir }}" --no-daemon clean build
+        env:
+          PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
+        run: |
+          set -euo pipefail
+          gradle -p "$PROJECT_DIR" --no-daemon clean build
 
-      - name: Upload JAR
+          echo '--- JAR files produced by Gradle ---'
+          find "$PROJECT_DIR" -type f -name '*.jar' \
+            -not -name '*-sources.jar' \
+            -not -path '*/.gradle/*' -print || true
+
+      - name: Collect build JARs
+        shell: bash
+        env:
+          PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+
+          mapfile -d '' JARS < <(find "$PROJECT_DIR" -type f -name '*.jar' \
+            ! -name '*-sources.jar' \
+            ! -path '*/.gradle/*' \
+            ! -path '*/.git/*' -print0)
+
+          if [ "${#JARS[@]}" -eq 0 ]; then
+            echo 'ERROR: Gradle build finished, but no distributable JAR was found.' >&2
+            echo 'Build directories:' >&2
+            find "$PROJECT_DIR" -type d -name build -print >&2 || true
+            echo 'All JAR files (including sources):' >&2
+            find "$PROJECT_DIR" -type f -name '*.jar' -print >&2 || true
+            echo 'Gradle output folders:' >&2
+            find "$PROJECT_DIR" -maxdepth 5 -type d \
+              \( -name libs -o -name remappedJars -o -name devlibs \) -print >&2 || true
+            exit 1
+          fi
+
+          for jar in "${JARS[@]}"; do
+            echo "Copying: $jar"
+            cp "$jar" "$GITHUB_WORKSPACE/artifacts/"
+          done
+
+          echo '--- Files prepared for upload ---'
+          ls -lah "$GITHUB_WORKSPACE/artifacts"
+
+      - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
         with:
           name: ShulkerViewer-build
-          path: |
-            **/build/libs/*.jar
-            !**/*-sources.jar
+          path: artifacts/*.jar
           if-no-files-found: error
+          compression-level: 6
