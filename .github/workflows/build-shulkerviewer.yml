@@ -1,4 +1,4 @@
-name: Build Badr Client 1.1.4 (Shulker Viewer bridge)
+name: Build Shulker Viewer 1.1.6
 
 "on":
   workflow_dispatch:
@@ -11,7 +11,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -28,7 +27,7 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
-      - name: Find or extract Badr Client source
+      - name: Locate or extract Shulker Viewer project
         id: project
         shell: bash
         run: |
@@ -36,53 +35,27 @@ jobs:
           ROOT="$GITHUB_WORKSPACE"
           PROJECT_DIR=""
 
-          # A normal checkout with source files already extracted.
           if [[ -f "$ROOT/build.gradle" || -f "$ROOT/build.gradle.kts" ]]; then
             PROJECT_DIR="$ROOT"
           else
-            SETTINGS_FILE="$(find "$ROOT" -type f \
-              \( -name settings.gradle -o -name settings.gradle.kts -o -name settings.gradle.dcl \) \
-              -not -path '*/.git/*' -not -path '*/.gradle/*' \
-              -not -path '*/build/*' -not -path '*/.build-source/*' \
-              -print -quit || true)"
-            if [[ -n "$SETTINGS_FILE" ]]; then
-              PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
-            fi
-          fi
-
-          # If the repository contains only a source ZIP, extract it first.
-          if [[ -z "$PROJECT_DIR" ]]; then
-            mkdir -p "$ROOT/.build-source"
-            mapfile -d '' ARCHIVES < <(find "$ROOT" -maxdepth 6 -type f -iname '*.zip' \
-              -not -path '*/.git/*' -not -path '*/.build-source/*' -print0)
-            if [[ "${#ARCHIVES[@]}" -eq 0 ]]; then
-              echo 'ERROR: No Gradle project or source ZIP was found.' >&2
+            ARCHIVE="$ROOT/ShulkerViewer-1.1.6-Minecraft-1.21.11-source.zip"
+            if [[ ! -f "$ARCHIVE" ]]; then
+              echo "ERROR: Neither a Gradle project nor $ARCHIVE was found." >&2
+              ls -la "$ROOT"
               exit 1
             fi
-            for archive in "${ARCHIVES[@]}"; do
-              echo "Extracting: $archive"
-              unzip -oq "$archive" -d "$ROOT/.build-source"
-            done
 
-            SETTINGS_FILE="$(find "$ROOT/.build-source" -type f \
-              \( -name settings.gradle -o -name settings.gradle.kts -o -name settings.gradle.dcl \) \
+            mkdir -p "$ROOT/.build-source"
+            unzip -oq "$ARCHIVE" -d "$ROOT/.build-source"
+            BUILD_FILE="$(find "$ROOT/.build-source" -type f \
+              \( -name build.gradle -o -name build.gradle.kts \) \
               -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit || true)"
-            if [[ -n "$SETTINGS_FILE" ]]; then
-              PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
-            else
-              BUILD_FILE="$(find "$ROOT/.build-source" -type f \
-                \( -name build.gradle -o -name build.gradle.kts -o -name build.gradle.dcl \) \
-                -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit || true)"
-              if [[ -n "$BUILD_FILE" ]]; then
-                PROJECT_DIR="$(dirname "$BUILD_FILE")"
-              fi
+            if [[ -z "$BUILD_FILE" ]]; then
+              echo 'ERROR: build.gradle was not found inside the source ZIP.' >&2
+              find "$ROOT/.build-source" -maxdepth 5 -type f -print >&2
+              exit 1
             fi
-          fi
-
-          if [[ -z "$PROJECT_DIR" || ! -f "$PROJECT_DIR/build.gradle" && ! -f "$PROJECT_DIR/build.gradle.kts" ]]; then
-            echo 'ERROR: Gradle project was located, but build.gradle is missing.' >&2
-            find "$ROOT" -maxdepth 6 \( -name settings.gradle -o -name build.gradle \) -print >&2 || true
-            exit 1
+            PROJECT_DIR="$(dirname "$BUILD_FILE")"
           fi
 
           PROJECT_DIR="$(realpath "$PROJECT_DIR")"
@@ -90,51 +63,51 @@ jobs:
           echo "Using project: $PROJECT_DIR"
           ls -la "$PROJECT_DIR"
 
-      - name: Build Badr Client
+      - name: Build Shulker Viewer
         shell: bash
         env:
           PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
         run: |
           set -euo pipefail
-          gradle --no-daemon -p "$PROJECT_DIR" clean build
+          gradle --no-daemon -p "$PROJECT_DIR" clean build --stacktrace
 
-      - name: Collect installable JAR (exclude dev and sources)
+      - name: Collect installable JAR
         shell: bash
         env:
           PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
         run: |
           set -euo pipefail
+          LIBS="$PROJECT_DIR/build/libs"
           DEST="$GITHUB_WORKSPACE/artifacts"
           mkdir -p "$DEST"
 
-          LIBS_DIR="$PROJECT_DIR/build/libs"
-          if [[ ! -d "$LIBS_DIR" ]]; then
-            echo "ERROR: Build output folder not found: $LIBS_DIR" >&2
+          if [[ ! -d "$LIBS" ]]; then
+            echo "ERROR: Gradle output folder not found: $LIBS" >&2
             find "$PROJECT_DIR" -type d -name build -print >&2 || true
             exit 1
           fi
 
-          mapfile -d '' JARS < <(find "$LIBS_DIR" -maxdepth 1 -type f -name '*.jar' \
+          mapfile -d '' JARS < <(find "$LIBS" -maxdepth 1 -type f -name '*.jar' \
             ! -name '*-dev.jar' \
             ! -name '*-sources.jar' \
             ! -name '*-javadoc.jar' -print0)
 
           if [[ "${#JARS[@]}" -eq 0 ]]; then
-            echo 'ERROR: No installable JAR found. JARs in build/libs:' >&2
-            find "$LIBS_DIR" -maxdepth 1 -type f -name '*.jar' -print >&2 || true
+            echo 'ERROR: No regular installable JAR was produced.' >&2
+            find "$LIBS" -maxdepth 1 -type f -print >&2 || true
             exit 1
           fi
 
           for jar in "${JARS[@]}"; do
-            echo "Artifact: $jar"
-            cp -f "$jar" "$DEST/"
+            cp "$jar" "$DEST/"
+            echo "Prepared: $(basename "$jar")"
           done
           ls -lah "$DEST"
 
-      - name: Upload Badr Client JAR
+      - name: Upload Shulker Viewer JAR
         uses: actions/upload-artifact@v4
         with:
-          name: BadrClient-1.1.4-Minecraft-1.21.11
+          name: ShulkerViewer-1.1.6-Minecraft-1.21.11
           path: artifacts/*.jar
           if-no-files-found: error
           compression-level: 6
