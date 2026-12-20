@@ -1,4 +1,4 @@
-name: Build Shulker Viewer 1.4.6 (Badr Client)
+name: Build Shulker Viewer 1.4.7 (Badr Client)
 
 "on":
   workflow_dispatch:
@@ -49,7 +49,7 @@ jobs:
           fi
 
           if [[ -z "$PROJECT_DIR" ]]; then
-            ARCHIVE="$ROOT/ShulkerViewer-1.4.6-Minecraft-1.21.11-source.zip"
+            ARCHIVE="$ROOT/ShulkerViewer-1.4.7-Minecraft-1.21.11-source.zip"
             if [[ ! -f "$ARCHIVE" ]]; then
               echo "ERROR: Project files or expected source ZIP were not found: $ARCHIVE" >&2
               ls -la "$ROOT" >&2
@@ -78,7 +78,7 @@ jobs:
           echo "Using Gradle project: $PROJECT_DIR"
           ls -la "$PROJECT_DIR"
 
-      - name: Verify AutoBridge and mace hit interval
+      - name: Verify requested visual and nickname changes
         shell: bash
         env:
           PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
@@ -111,13 +111,30 @@ jobs:
           grep -q 'import net.minecraft.client.MinecraftClient;' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldItemsFeatureMixin.java"
           grep -q 'interval == 0' "$PROJECT_DIR/src/main/java/com/nightclient/MaceAssist.java"
           grep -q 'KillAura.findAutoTarget(client, self, 16.0, NightClientConfig.auraFov)' "$PROJECT_DIR/src/main/java/com/nightclient/MaceAssist.java"
-          ! grep -R -q '!client.player.isCreative()\|!client.player.isCreative' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeld*Mixin.java"
+          ! grep -R -q '!client.player.isCreative()\|!client.player.isCreative' $PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeld*Mixin.java
           grep -q '(1.0F - scale) \* 0.12F' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldItemsMixin.java"
-          grep -q '(1.0F - scale) \* 0.12F' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldArmsMixin.java"
-          grep -q 'method = "tick()V"' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/NightVisionMixin.java"
-          grep -q 'getBrightness(FI)F", at = @At("HEAD")' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/NightVisionMixin.java"
-          grep -q 'mod_version=1.4.6' "$PROJECT_DIR/gradle.properties"
-          grep -q '"version": "1.4.6"' "$PROJECT_DIR/src/main/resources/fabric.mod.json"
+          grep -q 'renderArmHoldingItem' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldArmsMixin.java"
+          grep -q 'badr$invokeRenderArm' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldArmsMixin.java"
+          grep -q 'matrices.scale(scale, scale, scale)' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldArmsMixin.java"
+          grep -q 'badr$invokeRenderArm' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/HeldItemRendererInvoker.java"
+          grep -q 'PlayerEntityModel' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldPlayerArmsMixin.java"
+          grep -Fq 'part.xScale = original.xScale() * scale' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldPlayerArmsMixin.java"
+          grep -Fq 'part.setOrigin(original.x(), original.y() - lift, original.z())' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldPlayerArmsMixin.java"
+          grep -Fq 'float lift = enabled ? (1.0F - scale) * 0.60F' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldPlayerArmsMixin.java"
+          grep -q '(1.0F - scale) \* 0.04F' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldItemsFeatureMixin.java"
+          grep -q 'SmallHeldPlayerArmsMixin' "$PROJECT_DIR/src/main/resources/nightclient.mixins.json"
+          grep -q 'HeldItemRendererInvoker' "$PROJECT_DIR/src/main/resources/nightclient.mixins.json"
+          grep -q '(1.0F - scale) \* 0.08F' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldArmsMixin.java"
+          test -f "$PROJECT_DIR/src/main/java/com/nightclient/LocalNickname.java"
+          test -f "$PROJECT_DIR/src/main/java/com/nightclient/mixin/LocalNicknamePlayerMixin.java"
+          test -f "$PROJECT_DIR/src/main/java/com/nightclient/mixin/LocalNicknameEntityMixin.java"
+          test -f "$PROJECT_DIR/src/main/java/com/nightclient/mixin/LocalNicknameTabMixin.java"
+          grep -q 'case "localnickname"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          grep -q 'case "localnickname" -> NightClientConfig.localNicknameEnabled' "$PROJECT_DIR/src/main/java/com/nightclient/NightClient.java"
+          grep -q 'new ModuleCard("Local Nickname"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          ! grep -R -q 'NightVisionMixin\|nightVision\|nightvision' "$PROJECT_DIR/src/main/java" "$PROJECT_DIR/src/main/resources/nightclient.mixins.json"
+          grep -q 'mod_version=1.4.7' "$PROJECT_DIR/gradle.properties"
+          grep -q '"version": "1.4.7"' "$PROJECT_DIR/src/main/resources/fabric.mod.json"
 
       - name: Build Shulker Viewer bridge
         shell: bash
@@ -159,7 +176,7 @@ jobs:
       - name: Upload installable mod
         uses: actions/upload-artifact@v4
         with:
-          name: ShulkerViewer-1.4.6-Minecraft-1.21.11
+          name: ShulkerViewer-1.4.7-Minecraft-1.21.11
           path: artifacts/*.jar
           if-no-files-found: error
           compression-level: 6
