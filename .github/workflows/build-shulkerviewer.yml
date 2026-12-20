@@ -1,4 +1,4 @@
-name: Build Shulker Viewer 1.4.3 (Badr Client)
+name: Build Shulker Viewer 1.4.5 (Badr Client)
 
 "on":
   workflow_dispatch:
@@ -49,7 +49,7 @@ jobs:
           fi
 
           if [[ -z "$PROJECT_DIR" ]]; then
-            ARCHIVE="$ROOT/ShulkerViewer-1.4.3-Minecraft-1.21.11-source.zip"
+            ARCHIVE="$ROOT/ShulkerViewer-1.4.5-Minecraft-1.21.11-source.zip"
             if [[ ! -f "$ARCHIVE" ]]; then
               echo "ERROR: Project files or expected source ZIP were not found: $ARCHIVE" >&2
               ls -la "$ROOT" >&2
@@ -98,11 +98,22 @@ jobs:
           grep -q 'handleAutoBridgeModeClick' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
           grep -q 'maceAssistHitInterval' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientConfig.java"
           grep -q 'setMaceAssistHitInterval' "$PROJECT_DIR/src/main/java/com/nightclient/CombatTargetSelector.java"
-          grep -q 'isMaceAssistReady' "$PROJECT_DIR/src/main/java/com/nightclient/MaceAssist.java"
-          grep -q 'Every mace hit' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          grep -q 'getMaceAssistReadyTarget' "$PROJECT_DIR/src/main/java/com/nightclient/MaceAssist.java"
+          grep -q 'else if (!holdingMace)' "$PROJECT_DIR/src/main/java/com/nightclient/CombatTargetSelector.java"
+          grep -q 'manual non-mace hits on the same target' "$PROJECT_DIR/src/main/java/com/nightclient/CombatTargetSelector.java"
+          grep -q 'Non-mace hits before Mace Assist' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          grep -q '0 = mace only' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          ! grep -R -q 'every Nth manual mace hit\|every mace hit; 1..10' "$PROJECT_DIR/src/main/java"
           ! grep -R -q 'maceAssistHitsToLock\|Mace hits to lock' "$PROJECT_DIR/src/main/java"
-          grep -q 'mod_version=1.4.3' "$PROJECT_DIR/gradle.properties"
-          grep -q '"version": "1.4.3"' "$PROJECT_DIR/src/main/resources/fabric.mod.json"
+          grep -q '@Mixin(PlayerHeldItemFeatureRenderer.class)' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldItemsFeatureMixin.java"
+          grep -q 'PlayerEntityRenderState' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldItemsFeatureMixin.java"
+          ! grep -R -q '!client.player.isCreative()\|!client.player.isCreative' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeld*Mixin.java"
+          grep -q '(1.0F - scale) \* 0.12F' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldItemsMixin.java"
+          grep -q '(1.0F - scale) \* 0.12F' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/SmallHeldArmsMixin.java"
+          grep -q 'method = "tick()V"' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/NightVisionMixin.java"
+          grep -q 'getBrightness(FI)F", at = @At("HEAD")' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/NightVisionMixin.java"
+          grep -q 'mod_version=1.4.5' "$PROJECT_DIR/gradle.properties"
+          grep -q '"version": "1.4.5"' "$PROJECT_DIR/src/main/resources/fabric.mod.json"
 
       - name: Build Shulker Viewer bridge
         shell: bash
@@ -144,7 +155,7 @@ jobs:
       - name: Upload installable mod
         uses: actions/upload-artifact@v4
         with:
-          name: ShulkerViewer-1.4.3-Minecraft-1.21.11
+          name: ShulkerViewer-1.4.5-Minecraft-1.21.11
           path: artifacts/*.jar
           if-no-files-found: error
           compression-level: 6
