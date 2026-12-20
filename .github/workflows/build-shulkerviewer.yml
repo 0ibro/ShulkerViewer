@@ -1,4 +1,4 @@
-name: Build Shulker Viewer 1.4.7 (Badr Client)
+name: Build Shulker Viewer 1.4.8 (Badr Client)
 
 "on":
   workflow_dispatch:
@@ -49,7 +49,7 @@ jobs:
           fi
 
           if [[ -z "$PROJECT_DIR" ]]; then
-            ARCHIVE="$ROOT/ShulkerViewer-1.4.7-Minecraft-1.21.11-source.zip"
+            ARCHIVE="$ROOT/ShulkerViewer-1.4.8-Minecraft-1.21.11-source.zip"
             if [[ ! -f "$ARCHIVE" ]]; then
               echo "ERROR: Project files or expected source ZIP were not found: $ARCHIVE" >&2
               ls -la "$ROOT" >&2
@@ -129,12 +129,14 @@ jobs:
           test -f "$PROJECT_DIR/src/main/java/com/nightclient/mixin/LocalNicknamePlayerMixin.java"
           test -f "$PROJECT_DIR/src/main/java/com/nightclient/mixin/LocalNicknameEntityMixin.java"
           test -f "$PROJECT_DIR/src/main/java/com/nightclient/mixin/LocalNicknameTabMixin.java"
+          grep -Fq 'profile.equals(client.player.getGameProfile())' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/LocalNicknameTabMixin.java"
+          ! grep -q 'profile.getId()' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/LocalNicknameTabMixin.java"
           grep -q 'case "localnickname"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
           grep -q 'case "localnickname" -> NightClientConfig.localNicknameEnabled' "$PROJECT_DIR/src/main/java/com/nightclient/NightClient.java"
           grep -q 'new ModuleCard("Local Nickname"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
           ! grep -R -q 'NightVisionMixin\|nightVision\|nightvision' "$PROJECT_DIR/src/main/java" "$PROJECT_DIR/src/main/resources/nightclient.mixins.json"
-          grep -q 'mod_version=1.4.7' "$PROJECT_DIR/gradle.properties"
-          grep -q '"version": "1.4.7"' "$PROJECT_DIR/src/main/resources/fabric.mod.json"
+          grep -q 'mod_version=1.4.8' "$PROJECT_DIR/gradle.properties"
+          grep -q '"version": "1.4.8"' "$PROJECT_DIR/src/main/resources/fabric.mod.json"
 
       - name: Build Shulker Viewer bridge
         shell: bash
@@ -176,7 +178,7 @@ jobs:
       - name: Upload installable mod
         uses: actions/upload-artifact@v4
         with:
-          name: ShulkerViewer-1.4.7-Minecraft-1.21.11
+          name: ShulkerViewer-1.4.8-Minecraft-1.21.11
           path: artifacts/*.jar
           if-no-files-found: error
           compression-level: 6
