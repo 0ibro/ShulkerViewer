@@ -1,4 +1,4 @@
-name: Build Shulker Viewer 1.7.1 (Badr Client)
+name: Build Shulker Viewer 1.7.2 (Badr Client)
 
 "on":
   workflow_dispatch:
@@ -49,7 +49,7 @@ jobs:
           fi
 
           if [[ -z "$PROJECT_DIR" ]]; then
-            ARCHIVE="$ROOT/ShulkerViewer-1.7.1-Minecraft-1.21.11-source.zip"
+            ARCHIVE="$ROOT/ShulkerViewer-1.7.2-Minecraft-1.21.11-source.zip"
             if [[ ! -f "$ARCHIVE" ]]; then
               echo "ERROR: Project files or expected source ZIP were not found: $ARCHIVE" >&2
               ls -la "$ROOT" >&2
@@ -134,11 +134,14 @@ jobs:
           grep -q 'case "localnickname" -> NightClientConfig.localNicknameEnabled' "$PROJECT_DIR/src/main/java/com/nightclient/NightClient.java"
           grep -q 'new ModuleCard("Local Nickname"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
           ! grep -R -q 'NightVisionMixin\|nightVision\|nightvision' "$PROJECT_DIR/src/main/java" "$PROJECT_DIR/src/main/resources/nightclient.mixins.json"
-          grep -q 'mod_version=1.7.1' "$PROJECT_DIR/gradle.properties"
-          grep -q '"version": "1.7.1"' "$PROJECT_DIR/src/main/resources/fabric.mod.json"
+          grep -q 'mod_version=1.7.2' "$PROJECT_DIR/gradle.properties"
+          grep -q '"version": "1.7.2"' "$PROJECT_DIR/src/main/resources/fabric.mod.json"
           test -f "$PROJECT_DIR/src/main/java/com/nightclient/TriggerBot.java"
           test -f "$PROJECT_DIR/src/main/java/com/nightclient/AimAssist.java"
           test -f "$PROJECT_DIR/src/main/java/com/nightclient/KnockbackSwap.java"
+          grep -q 'import net.minecraft.registry.tag.ItemTags;' "$PROJECT_DIR/src/main/java/com/nightclient/KnockbackSwap.java"
+          grep -q 'stack.isIn(ItemTags.SWORDS)' "$PROJECT_DIR/src/main/java/com/nightclient/KnockbackSwap.java"
+          ! grep -q 'SwordItem' "$PROJECT_DIR/src/main/java/com/nightclient/KnockbackSwap.java"
           test -f "$PROJECT_DIR/src/main/java/com/nightclient/VisualEffects.java"
           grep -q 'TriggerBot.register' "$PROJECT_DIR/src/main/java/com/nightclient/NightClient.java"
           grep -q 'AimAssist.register' "$PROJECT_DIR/src/main/java/com/nightclient/NightClient.java"
@@ -234,7 +237,7 @@ jobs:
       - name: Upload installable mod
         uses: actions/upload-artifact@v4
         with:
-          name: ShulkerViewer-1.7.1-Minecraft-1.21.11
+          name: ShulkerViewer-1.7.2-Minecraft-1.21.11
           path: artifacts/*.jar
           if-no-files-found: error
           compression-level: 6
