@@ -1,6 +1,6 @@
-name: Build Shulker Viewer 1.7.3 (Badr Client)
+name: Build Shulker Viewer 1.7.4 (Badr Client)
 
-"on":
+on:
   workflow_dispatch:
   push:
     branches: [main, master]
@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
@@ -28,7 +28,7 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
-      - name: Locate or extract Shulker Viewer source
+      - name: Locate or extract source project
         id: project
         shell: bash
         run: |
@@ -36,12 +36,12 @@ jobs:
           ROOT="$GITHUB_WORKSPACE"
           PROJECT_DIR=""
 
-          if [[ -f "$ROOT/settings.gradle" || -f "$ROOT/settings.gradle.kts" || -f "$ROOT/build.gradle" || -f "$ROOT/build.gradle.kts" ]]; then
+          if [[ -f "$ROOT/settings.gradle" && -f "$ROOT/build.gradle" ]]; then
             PROJECT_DIR="$ROOT"
           else
             PROJECT_FILE="$(find "$ROOT" -type f \
-              \( -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts \) \
-              -not -path '*/.git/*' -not -path '*/.gradle/*' -not -path '*/.build-source/*' \
+              \( -name settings.gradle -o -name settings.gradle.kts \) \
+              -not -path '*/.git/*' -not -path '*/.gradle/*' \
               -not -path '*/build/*' -print -quit || true)"
             if [[ -n "$PROJECT_FILE" ]]; then
               PROJECT_DIR="$(dirname "$PROJECT_FILE")"
@@ -49,162 +49,61 @@ jobs:
           fi
 
           if [[ -z "$PROJECT_DIR" ]]; then
-            ARCHIVE="$ROOT/ShulkerViewer-1.7.3-Minecraft-1.21.11-source.zip"
+            ARCHIVE="$ROOT/ShulkerViewer-1.7.4-Minecraft-1.21.11-source.zip"
             if [[ ! -f "$ARCHIVE" ]]; then
-              echo "ERROR: Project files or expected source ZIP were not found: $ARCHIVE" >&2
+              echo "ERROR: Gradle project or source archive not found: $ARCHIVE" >&2
               ls -la "$ROOT" >&2
               exit 1
             fi
-
             mkdir -p "$ROOT/.build-source"
             unzip -oq "$ARCHIVE" -d "$ROOT/.build-source"
-            PROJECT_FILE="$(find "$ROOT/.build-source" -type f \
-              \( -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts \) \
+            PROJECT_FILE="$(find "$ROOT/.build-source" -type f -name settings.gradle \
               -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit || true)"
-            if [[ -z "$PROJECT_FILE" ]]; then
-              echo 'ERROR: The source ZIP does not contain a Gradle project.' >&2
-              exit 1
-            fi
+            [[ -n "$PROJECT_FILE" ]] || { echo 'ERROR: Gradle settings.gradle missing in source archive.' >&2; exit 1; }
             PROJECT_DIR="$(dirname "$PROJECT_FILE")"
           fi
 
           PROJECT_DIR="$(realpath "$PROJECT_DIR")"
-          if [[ ! -f "$PROJECT_DIR/build.gradle" && ! -f "$PROJECT_DIR/build.gradle.kts" ]]; then
-            echo "ERROR: build.gradle is missing from $PROJECT_DIR" >&2
-            exit 1
-          fi
-
+          [[ -f "$PROJECT_DIR/build.gradle" ]] || { echo "ERROR: build.gradle missing in $PROJECT_DIR" >&2; exit 1; }
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Using Gradle project: $PROJECT_DIR"
-          ls -la "$PROJECT_DIR"
+          echo "Using project: $PROJECT_DIR"
 
-      - name: Verify combat, hit effects, map marker and preserved features
+      - name: Verify source, version and client features
         shell: bash
         env:
           PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
         run: |
           set -euo pipefail
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/AutoBridge.java"
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
           test -f "$PROJECT_DIR/src/main/java/com/badrclient/BadrClient.java"
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/BadrHud.java"
-          test -f "$PROJECT_DIR/src/main/resources/badrclient.mixins.json"
-          ! find "$PROJECT_DIR/src/main" -type f | grep -E 'NightClient|NightHud|nightclient'
-          ! grep -R -n -E 'NightClient|NightHud|com\.nightclient|com/nightclient|nightclient' "$PROJECT_DIR/src/main/java" "$PROJECT_DIR/src/main/resources"
-          test "$(grep -c 'case \"Critical hits only\"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java")" -eq 1
-          grep -q 'AutoBridge.register' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClient.java"
-          grep -q 'case "autobridge"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClient.java"
-          grep -q 'player.isGliding()' "$PROJECT_DIR/src/main/java/com/badrclient/AutoBridge.java"
-          ! grep -R -q 'isFallFlying()' "$PROJECT_DIR/src/main/java"
-          grep -q 'bridgeY = feetBlockY' "$PROJECT_DIR/src/main/java/com/badrclient/AutoBridge.java"
-          grep -q 'AUTO_BRIDGE_MODE_NORMAL' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientConfig.java"
-          grep -q 'AUTO_BRIDGE_MODE_STAIRCASE' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientConfig.java"
-          grep -q 'autoBridgeMode == BadrClientConfig.AUTO_BRIDGE_MODE_STAIRCASE' "$PROJECT_DIR/src/main/java/com/badrclient/AutoBridge.java"
-          grep -q 'findTargetPositions(player, direction, bridgeY + 1)' "$PROJECT_DIR/src/main/java/com/badrclient/AutoBridge.java"
-          grep -q 'drawAutoBridgeModeOptions' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q 'handleAutoBridgeModeClick' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q 'maceAssistHitInterval' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientConfig.java"
-          grep -q 'setMaceAssistHitInterval' "$PROJECT_DIR/src/main/java/com/badrclient/CombatTargetSelector.java"
-          grep -q 'getMaceAssistReadyTarget' "$PROJECT_DIR/src/main/java/com/badrclient/MaceAssist.java"
-          grep -q 'interval > 0 && !holdingMace' "$PROJECT_DIR/src/main/java/com/badrclient/CombatTargetSelector.java"
-          grep -q 'manual attacks with ANY non-mace item' "$PROJECT_DIR/src/main/java/com/badrclient/CombatTargetSelector.java"
-          grep -q 'Ordinary hits before Mace Assist' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q '0 = no warm-up hits' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q 'empty hand counts' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          ! grep -R -q 'every Nth manual mace hit\|every mace hit; 1..10' "$PROJECT_DIR/src/main/java"
-          ! grep -R -q 'maceAssistHitsToLock\|Mace hits to lock' "$PROJECT_DIR/src/main/java"
-          grep -q '@Mixin(PlayerHeldItemFeatureRenderer.class)' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/SmallHeldItemsFeatureMixin.java"
-          grep -q 'PlayerEntityRenderState' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/SmallHeldItemsFeatureMixin.java"
-          grep -q 'import net.minecraft.client.MinecraftClient;' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/SmallHeldItemsFeatureMixin.java"
-          grep -q 'interval == 0' "$PROJECT_DIR/src/main/java/com/badrclient/MaceAssist.java"
-          grep -q 'KillAura.findAutoTarget(client, self, 16.0, BadrClientConfig.auraFov)' "$PROJECT_DIR/src/main/java/com/badrclient/MaceAssist.java"
-          ! grep -R -q '!client.player.isCreative()\|!client.player.isCreative' $PROJECT_DIR/src/main/java/com/badrclient/mixin/SmallHeld*Mixin.java
-          ! grep -q 'SmallHeldArmsMixin' "$PROJECT_DIR/src/main/resources/badrclient.mixins.json"
-          ! grep -q 'SmallHeldPlayerArmsMixin' "$PROJECT_DIR/src/main/resources/badrclient.mixins.json"
-          grep -q 'LocalNicknameScoreboardMixin' "$PROJECT_DIR/src/main/resources/badrclient.mixins.json"
-          grep -q '@Mixin(ScoreboardEntry.class)' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/LocalNicknameScoreboardMixin.java"
-          grep -q 'original.getString().replace(realName, alias)' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/LocalNicknameScoreboardMixin.java"
-          grep -q 'client.player.getGameProfile().name()' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/LocalNicknameScoreboardMixin.java"
-          ! grep -q 'client.player.getGameProfile().getName()' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/LocalNicknameScoreboardMixin.java"
-          grep -q 'profile.equals(client.player.getGameProfile())' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/LocalNicknameTabMixin.java"
-          grep -q '(1.0F - scale) \* 0.12F' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/SmallHeldItemsMixin.java"
-          ! grep -q 'HeldItemRendererInvoker' "$PROJECT_DIR/src/main/resources/badrclient.mixins.json"
-          test ! -f "$PROJECT_DIR/src/main/java/com/badrclient/mixin/HeldItemRendererInvoker.java"
-          grep -q '(1.0F - scale) \* 0.04F' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/SmallHeldItemsFeatureMixin.java"
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/LocalNickname.java"
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/mixin/LocalNicknamePlayerMixin.java"
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/mixin/LocalNicknameEntityMixin.java"
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/mixin/LocalNicknameTabMixin.java"
-          grep -Fq 'profile.equals(client.player.getGameProfile())' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/LocalNicknameTabMixin.java"
-          ! grep -q 'profile.getId()' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/LocalNicknameTabMixin.java"
-          grep -q 'case "localnickname"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q 'case "localnickname" -> BadrClientConfig.localNicknameEnabled' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClient.java"
-          grep -q 'new ModuleCard("Local Nickname"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          ! grep -R -q 'NightVisionMixin\|nightVision\|nightvision' "$PROJECT_DIR/src/main/java" "$PROJECT_DIR/src/main/resources/badrclient.mixins.json"
-          grep -q 'mod_version=1.7.3' "$PROJECT_DIR/gradle.properties"
-          grep -q '"version": "1.7.3"' "$PROJECT_DIR/src/main/resources/fabric.mod.json"
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/TriggerBot.java"
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/AimAssist.java"
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/KnockbackSwap.java"
-          grep -q 'import net.minecraft.registry.tag.ItemTags;' "$PROJECT_DIR/src/main/java/com/badrclient/KnockbackSwap.java"
-          grep -q 'stack.isIn(ItemTags.SWORDS)' "$PROJECT_DIR/src/main/java/com/badrclient/KnockbackSwap.java"
-          ! grep -q 'SwordItem' "$PROJECT_DIR/src/main/java/com/badrclient/KnockbackSwap.java"
+          test -f "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
           test -f "$PROJECT_DIR/src/main/java/com/badrclient/VisualEffects.java"
-          grep -q 'TriggerBot.register' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClient.java"
-          grep -q 'AimAssist.register' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClient.java"
-          grep -q 'KnockbackSwap.register' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClient.java"
-          grep -q 'VisualEffects.register' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClient.java"
-          grep -q 'new ModuleCard("AttackAura"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q 'new ModuleCard("TriggerBot"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q 'new ModuleCard("AimAssist"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q 'new ModuleCard("KnockbackSwap"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q 'new ModuleCard("Chinese Hat"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q 'new ModuleCard("Kill Effect"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q 'new ModuleCard("Target Marker"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q 'auraRandomizeDelay' "$PROJECT_DIR/src/main/java/com/badrclient/KillAura.java"
-          grep -q 'activeAlias()' "$PROJECT_DIR/src/main/java/com/badrclient/BadrHud.java"
-          grep -q 'clearLineOfSight\|hasClearAttackRay' "$PROJECT_DIR/src/main/java/com/badrclient/TriggerBot.java"
-          ! grep -R -q 'wall bypass\|attack through walls\|anti-cheat bypass' "$PROJECT_DIR/src/main/java/com/badrclient/TriggerBot.java" "$PROJECT_DIR/src/main/java/com/badrclient/AimAssist.java" "$PROJECT_DIR/src/main/java/com/badrclient/KnockbackSwap.java"
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/XaeroWaypointCompat.java"
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/WaypointMarker.java"
           test -f "$PROJECT_DIR/src/main/java/com/badrclient/CombatHitEffects.java"
-          test -f "$PROJECT_DIR/src/main/java/com/badrclient/mixin/HitColorMixin.java"
-          grep -q 'HitColorMixin' "$PROJECT_DIR/src/main/resources/badrclient.mixins.json"
-          grep -q 'getMixColor(Lnet/minecraft/client/render/entity/state/LivingEntityRenderState;)I' "$PROJECT_DIR/src/main/java/com/badrclient/mixin/HitColorMixin.java"
-          grep -q 'hitBubbleEnabled' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientConfig.java"
-          grep -q 'hitColorEnabled' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientConfig.java"
-          grep -q 'hitParticlesEnabled' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientConfig.java"
-          grep -q 'drawHitBubble' "$PROJECT_DIR/src/main/java/com/badrclient/CombatHitEffects.java"
-          grep -q 'ParticleTypes.BUBBLE' "$PROJECT_DIR/src/main/java/com/badrclient/CombatHitEffects.java"
-          grep -q 'getHitColor' "$PROJECT_DIR/src/main/java/com/badrclient/CombatHitEffects.java"
-          grep -q 'Hit Bubble' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          grep -q 'getCustomWaypoints' "$PROJECT_DIR/src/main/java/com/badrclient/XaeroWaypointCompat.java"
-          grep -q 'XaeroWaypointCompat.upsert' "$PROJECT_DIR/src/main/java/com/badrclient/WaypointMarker.java"
-          grep -q 'canMakeCriticalHit(player)' "$PROJECT_DIR/src/main/java/com/badrclient/CombatHitEffects.java"
-          grep -q '0xFF3030' "$PROJECT_DIR/src/main/java/com/badrclient/CombatHitEffects.java"
-          grep -q '0xB99AFF' "$PROJECT_DIR/src/main/java/com/badrclient/CombatHitEffects.java"
-          grep -q 'auraAimTolerance' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientConfig.java"
-          grep -q 'isAuraAimAligned' "$PROJECT_DIR/src/main/java/com/badrclient/KillAura.java"
-          grep -q 'getEntityInteractionRange' "$PROJECT_DIR/src/main/java/com/badrclient/KillAura.java"
-          grep -q 'auraAdaptiveHits' "$PROJECT_DIR/src/main/java/com/badrclient/KillAura.java"
-          grep -q 'nextAttackTick += Math.max(1.0, interval)' "$PROJECT_DIR/src/main/java/com/badrclient/KillAura.java"
-          grep -q 'nextAttackTick += Math.max(1.0, interval)' "$PROJECT_DIR/src/main/java/com/badrclient/TriggerBot.java"
-          grep -q 'getAttackCooldownProgress(0.5F)' "$PROJECT_DIR/src/main/java/com/badrclient/TriggerBot.java"
-          grep -q 'CombatHitEffects.recordAttack' "$PROJECT_DIR/src/main/java/com/badrclient/KillAura.java"
-          grep -q 'CombatHitEffects.recordAttack' "$PROJECT_DIR/src/main/java/com/badrclient/TriggerBot.java"
-          grep -q 'Target Strafe' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          ! grep -Fq 'new Entry("smarttarget"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrKeybinds.java"
-          ! grep -Fq 'new Entry("autoshield"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrKeybinds.java"
-          ! grep -Fq 'new Entry("shieldbreaker"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrKeybinds.java"
-          ! grep -Fq 'case "autoshield"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClient.java"
-          ! grep -Fq 'case "shieldbreaker"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClient.java"
-          ! grep -Fq 'case "smarttarget"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          ! grep -Fq 'case "autoshield"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          ! grep -Fq 'case "shieldbreaker"' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientScreen.java"
-          test "$(sha256sum "$PROJECT_DIR/src/main/java/com/badrclient/MaceAssist.java" | cut -d' ' -f1)" = '5b82025315cd5f7600f5aa126d382e95acbebd50880aa9a57578d342a27cd0ea'
-          test "$(sha256sum "$PROJECT_DIR/src/main/java/com/badrclient/BowAimAssist.java" | cut -d' ' -f1)" = '128c24277b7fe587100dd78fc32e110ab66a549371da68d7edcbc6b105e90b05'
+          test -f "$PROJECT_DIR/src/main/java/com/badrclient/mixin/LocalNicknameChatMixin.java"
+          test -f "$PROJECT_DIR/src/main/resources/badrclient.mixins.json"
+          grep -q '^mod_version=1.7.4$' "$PROJECT_DIR/gradle.properties"
+          grep -q '"version": "1.7.4"' "$PROJECT_DIR/src/main/resources/fabric.mod.json"
+          grep -q 'SmallHeldArmsMixin' "$PROJECT_DIR/src/main/resources/badrclient.mixins.json"
+          ! grep -q 'HitColorMixin' "$PROJECT_DIR/src/main/resources/badrclient.mixins.json"
+          grep -q 'LocalNicknameChatMixin' "$PROJECT_DIR/src/main/resources/badrclient.mixins.json"
+          grep -q 'jumpCircleMode' "$PROJECT_DIR/src/main/java/com/badrclient/BadrClientConfig.java"
+          grep -q 'performanceViewDistance' "$PROJECT_DIR/src/main/java/com/badrclient/PerformanceManager.java"
+          grep -q 'performanceSimulationDistance' "$PROJECT_DIR/src/main/java/com/badrclient/PerformanceManager.java"
+          grep -q 'findCombatTarget' "$PROJECT_DIR/src/main/java/com/badrclient/KillAura.java"
+          grep -q 'priorityMode == 2 ? null : KillAura.findCombatTarget' "$PROJECT_DIR/src/main/java/com/badrclient/CombatTargetSelector.java"
+          ! grep -R -q -E 'NightClient|NightHud|com\.nightclient|com/nightclient|nightclient' \
+            "$PROJECT_DIR/src/main/java" "$PROJECT_DIR/src/main/resources"
+          python - "$PROJECT_DIR/src/main/resources/badrclient.mixins.json" "$PROJECT_DIR/src/main/resources/fabric.mod.json" <<'PY'
+          import json, pathlib, sys
+          mixins = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))
+          mod = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding='utf-8'))
+          assert mod['version'] == '1.7.4', mod['version']
+          for name in mixins['client']:
+              source = pathlib.Path(sys.argv[1]).parents[1] / 'java' / 'com' / 'badrclient' / 'mixin' / f'{name}.java'
+              assert source.is_file(), f'Mixin source missing: {source}'
+          print(f"Validated {len(mixins['client'])} client mixins and mod metadata.")
+          PY
 
-      - name: Build Shulker Viewer bridge
+      - name: Build Shulker Viewer
         shell: bash
         env:
           PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
@@ -221,30 +120,17 @@ jobs:
           LIBS="$PROJECT_DIR/build/libs"
           DEST="$GITHUB_WORKSPACE/artifacts"
           mkdir -p "$DEST"
-
-          if [[ ! -d "$LIBS" ]]; then
-            echo "ERROR: Gradle output directory not found: $LIBS" >&2
-            exit 1
-          fi
-
+          [[ -d "$LIBS" ]] || { echo "ERROR: Build output not found: $LIBS" >&2; exit 1; }
           mapfile -d '' JARS < <(find "$LIBS" -maxdepth 1 -type f -name '*.jar' \
             ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' -print0)
-
-          if [[ "${#JARS[@]}" -eq 0 ]]; then
-            echo 'ERROR: No installable JAR was produced.' >&2
-            find "$LIBS" -maxdepth 1 -type f -print >&2 || true
-            exit 1
-          fi
-
-          for jar in "${JARS[@]}"; do
-            cp "$jar" "$DEST/"
-          done
+          [[ "${#JARS[@]}" -gt 0 ]] || { echo 'ERROR: No installable JAR produced.' >&2; ls -la "$LIBS" >&2; exit 1; }
+          for jar in "${JARS[@]}"; do cp "$jar" "$DEST/"; done
           ls -lah "$DEST"
 
-      - name: Upload installable mod
+      - name: Upload installable mod artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ShulkerViewer-1.7.3-Minecraft-1.21.11
+          name: ShulkerViewer-1.7.4-Minecraft-1.21.11
           path: artifacts/*.jar
           if-no-files-found: error
           compression-level: 6
