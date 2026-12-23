@@ -1,4 +1,4 @@
-name: Build Shulker Viewer 1.5.1 (Badr Client)
+name: Build Shulker Viewer 1.7.1 (Badr Client)
 
 "on":
   workflow_dispatch:
@@ -49,7 +49,7 @@ jobs:
           fi
 
           if [[ -z "$PROJECT_DIR" ]]; then
-            ARCHIVE="$ROOT/ShulkerViewer-1.5.1-Minecraft-1.21.11-source.zip"
+            ARCHIVE="$ROOT/ShulkerViewer-1.7.1-Minecraft-1.21.11-source.zip"
             if [[ ! -f "$ARCHIVE" ]]; then
               echo "ERROR: Project files or expected source ZIP were not found: $ARCHIVE" >&2
               ls -la "$ROOT" >&2
@@ -78,7 +78,7 @@ jobs:
           echo "Using Gradle project: $PROJECT_DIR"
           ls -la "$PROJECT_DIR"
 
-      - name: Verify requested visual and nickname changes
+      - name: Verify combat, hit effects, map marker and preserved features
         shell: bash
         env:
           PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
@@ -134,8 +134,65 @@ jobs:
           grep -q 'case "localnickname" -> NightClientConfig.localNicknameEnabled' "$PROJECT_DIR/src/main/java/com/nightclient/NightClient.java"
           grep -q 'new ModuleCard("Local Nickname"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
           ! grep -R -q 'NightVisionMixin\|nightVision\|nightvision' "$PROJECT_DIR/src/main/java" "$PROJECT_DIR/src/main/resources/nightclient.mixins.json"
-          grep -q 'mod_version=1.5.1' "$PROJECT_DIR/gradle.properties"
-          grep -q '"version": "1.5.1"' "$PROJECT_DIR/src/main/resources/fabric.mod.json"
+          grep -q 'mod_version=1.7.1' "$PROJECT_DIR/gradle.properties"
+          grep -q '"version": "1.7.1"' "$PROJECT_DIR/src/main/resources/fabric.mod.json"
+          test -f "$PROJECT_DIR/src/main/java/com/nightclient/TriggerBot.java"
+          test -f "$PROJECT_DIR/src/main/java/com/nightclient/AimAssist.java"
+          test -f "$PROJECT_DIR/src/main/java/com/nightclient/KnockbackSwap.java"
+          test -f "$PROJECT_DIR/src/main/java/com/nightclient/VisualEffects.java"
+          grep -q 'TriggerBot.register' "$PROJECT_DIR/src/main/java/com/nightclient/NightClient.java"
+          grep -q 'AimAssist.register' "$PROJECT_DIR/src/main/java/com/nightclient/NightClient.java"
+          grep -q 'KnockbackSwap.register' "$PROJECT_DIR/src/main/java/com/nightclient/NightClient.java"
+          grep -q 'VisualEffects.register' "$PROJECT_DIR/src/main/java/com/nightclient/NightClient.java"
+          grep -q 'new ModuleCard("AttackAura"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          grep -q 'new ModuleCard("TriggerBot"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          grep -q 'new ModuleCard("AimAssist"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          grep -q 'new ModuleCard("KnockbackSwap"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          grep -q 'new ModuleCard("Chinese Hat"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          grep -q 'new ModuleCard("Kill Effect"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          grep -q 'new ModuleCard("Target Marker"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          grep -q 'auraRandomizeDelay' "$PROJECT_DIR/src/main/java/com/nightclient/KillAura.java"
+          grep -q 'activeAlias()' "$PROJECT_DIR/src/main/java/com/nightclient/NightHud.java"
+          grep -q 'clearLineOfSight\|hasClearAttackRay' "$PROJECT_DIR/src/main/java/com/nightclient/TriggerBot.java"
+          ! grep -R -q 'wall bypass\|attack through walls\|anti-cheat bypass' "$PROJECT_DIR/src/main/java/com/nightclient/TriggerBot.java" "$PROJECT_DIR/src/main/java/com/nightclient/AimAssist.java" "$PROJECT_DIR/src/main/java/com/nightclient/KnockbackSwap.java"
+          test -f "$PROJECT_DIR/src/main/java/com/nightclient/XaeroWaypointCompat.java"
+          test -f "$PROJECT_DIR/src/main/java/com/nightclient/WaypointMarker.java"
+          test -f "$PROJECT_DIR/src/main/java/com/nightclient/CombatHitEffects.java"
+          test -f "$PROJECT_DIR/src/main/java/com/nightclient/mixin/HitColorMixin.java"
+          grep -q 'HitColorMixin' "$PROJECT_DIR/src/main/resources/nightclient.mixins.json"
+          grep -q 'getMixColor(Lnet/minecraft/client/render/entity/state/LivingEntityRenderState;)I' "$PROJECT_DIR/src/main/java/com/nightclient/mixin/HitColorMixin.java"
+          grep -q 'hitBubbleEnabled' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientConfig.java"
+          grep -q 'hitColorEnabled' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientConfig.java"
+          grep -q 'hitParticlesEnabled' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientConfig.java"
+          grep -q 'drawHitBubble' "$PROJECT_DIR/src/main/java/com/nightclient/CombatHitEffects.java"
+          grep -q 'ParticleTypes.BUBBLE' "$PROJECT_DIR/src/main/java/com/nightclient/CombatHitEffects.java"
+          grep -q 'getHitColor' "$PROJECT_DIR/src/main/java/com/nightclient/CombatHitEffects.java"
+          grep -q 'Hit Bubble' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          grep -q 'getCustomWaypoints' "$PROJECT_DIR/src/main/java/com/nightclient/XaeroWaypointCompat.java"
+          grep -q 'XaeroWaypointCompat.upsert' "$PROJECT_DIR/src/main/java/com/nightclient/WaypointMarker.java"
+          grep -q 'canMakeCriticalHit(player)' "$PROJECT_DIR/src/main/java/com/nightclient/CombatHitEffects.java"
+          grep -q '0xFF3030' "$PROJECT_DIR/src/main/java/com/nightclient/CombatHitEffects.java"
+          grep -q '0xB99AFF' "$PROJECT_DIR/src/main/java/com/nightclient/CombatHitEffects.java"
+          grep -q 'auraAimTolerance' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientConfig.java"
+          grep -q 'isAuraAimAligned' "$PROJECT_DIR/src/main/java/com/nightclient/KillAura.java"
+          grep -q 'getEntityInteractionRange' "$PROJECT_DIR/src/main/java/com/nightclient/KillAura.java"
+          grep -q 'auraAdaptiveHits' "$PROJECT_DIR/src/main/java/com/nightclient/KillAura.java"
+          grep -q 'nextAttackTick += Math.max(1.0, interval)' "$PROJECT_DIR/src/main/java/com/nightclient/KillAura.java"
+          grep -q 'nextAttackTick += Math.max(1.0, interval)' "$PROJECT_DIR/src/main/java/com/nightclient/TriggerBot.java"
+          grep -q 'getAttackCooldownProgress(0.5F)' "$PROJECT_DIR/src/main/java/com/nightclient/TriggerBot.java"
+          grep -q 'CombatHitEffects.recordAttack' "$PROJECT_DIR/src/main/java/com/nightclient/KillAura.java"
+          grep -q 'CombatHitEffects.recordAttack' "$PROJECT_DIR/src/main/java/com/nightclient/TriggerBot.java"
+          grep -q 'Target Strafe' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          ! grep -Fq 'new Entry("smarttarget"' "$PROJECT_DIR/src/main/java/com/nightclient/BadrKeybinds.java"
+          ! grep -Fq 'new Entry("autoshield"' "$PROJECT_DIR/src/main/java/com/nightclient/BadrKeybinds.java"
+          ! grep -Fq 'new Entry("shieldbreaker"' "$PROJECT_DIR/src/main/java/com/nightclient/BadrKeybinds.java"
+          ! grep -Fq 'case "autoshield"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClient.java"
+          ! grep -Fq 'case "shieldbreaker"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClient.java"
+          ! grep -Fq 'case "smarttarget"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          ! grep -Fq 'case "autoshield"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          ! grep -Fq 'case "shieldbreaker"' "$PROJECT_DIR/src/main/java/com/nightclient/NightClientScreen.java"
+          test "$(sha256sum "$PROJECT_DIR/src/main/java/com/nightclient/MaceAssist.java" | cut -d' ' -f1)" = '5a8cd687b4970dd659e6ee663b95669f4ff84788adee1a91192ddf4acb5888e0'
+          test "$(sha256sum "$PROJECT_DIR/src/main/java/com/nightclient/BowAimAssist.java" | cut -d' ' -f1)" = '3d024868680ba0e9b2dc968c3f3e251e89a4577355b9544b70840ad281031ea0'
 
       - name: Build Shulker Viewer bridge
         shell: bash
@@ -177,7 +234,7 @@ jobs:
       - name: Upload installable mod
         uses: actions/upload-artifact@v4
         with:
-          name: ShulkerViewer-1.5.1-Minecraft-1.21.11
+          name: ShulkerViewer-1.7.1-Minecraft-1.21.11
           path: artifacts/*.jar
           if-no-files-found: error
           compression-level: 6
